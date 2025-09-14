@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Jarvis Offline</title>
+<style>
+/* Background & body */
+body {
+  margin:0; padding:0;
+  background: radial-gradient(circle at center, #0b0b1b, #000);
+  font-family:'Courier New', monospace;
+  overflow:hidden;
+  color:#0ff;
+}
+
+/* HUD container */
+#hud {
+  position:relative;
+  z-index:2;
+  text-align:center;
+  padding-top:120px;
+}
+
+/* Animated circles / radar */
+.circle, .circle2, .pulse {
+  position:absolute;
+  top:50%; left:50%;
+  transform:translate(-50%, -50%);
+  border-radius:50%;
+  z-index:1; /* behind input/output */
+}
+
+.circle {
+  width:180px; height:180px;
+  border: 3px solid #0ff;
+  animation: spin 3s linear infinite;
+}
+
+.circle2 {
+  width:120px; height:120px;
+  border: 2px solid #0a0;
+  animation: spin 2s linear reverse infinite;
+}
+
+.pulse {
+  width:60px; height:60px;
+  border: 2px solid #0ff;
+  animation: pulseAnim 1.5s ease-out infinite;
+  opacity:0.7;
+}
+
+@keyframes spin {
+  0% {transform:translate(-50%, -50%) rotate(0deg);}
+  100% {transform:translate(-50%, -50%) rotate(360deg);}
+}
+
+@keyframes pulseAnim {
+  0% {transform:translate(-50%, -50%) scale(0.5); opacity:0.8;}
+  50% {transform:translate(-50%, -50%) scale(1.2); opacity:0.2;}
+  100% {transform:translate(-50%, -50%) scale(0.5); opacity:0.8;}
+}
+
+/* Output text animation */
+#output {
+  margin-top:250px;
+  min-height:50px;
+  font-size:1.2em;
+  animation: glowText 1s ease-in-out;
+}
+
+@keyframes glowText {
+  0% {opacity:0; text-shadow:0 0 5px #0ff;}
+  50% {opacity:1; text-shadow:0 0 20px #0ff;}
+  100% {opacity:1; text-shadow:0 0 10px #0ff;}
+}
+
+/* Input / buttons */
+#userInput {
+  width:70%;
+  padding:10px;
+  margin-top:10px;
+  border-radius:5px;
+  border:none;
+  outline:none;
+}
+
+#sendBtn, #micBtn {
+  padding:10px 20px;
+  border:none;
+  border-radius:5px;
+  cursor:pointer;
+}
+
+#sendBtn { background:#0ff; color:#000; }
+#micBtn { background:#0a0; color:#000; margin-left:10px; }
+
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="circle"></div>
+  <div class="circle2"></div>
+  <div class="pulse"></div>
+
+  <div id="output">Hello Sudarsh Sir, Jarvis online. Aap kaise hai?</div>
+
+  <input type="text" id="userInput" placeholder="Type your command...">
+  <button id="sendBtn">Send</button>
+  <button id="micBtn">🎤 Speak</button>
+</div>
+
+<script>
+// Memory
+let memory = JSON.parse(localStorage.getItem("jarvisMemory") || "{}");
+function saveMemory(){ localStorage.setItem("jarvisMemory", JSON.stringify(memory)); }
+
+// Jarvis reply logic
+function jarvisReply(input){
+  input = input.toLowerCase().trim();
+
+  // Memory mode
+  if(input.startsWith("remember")){
+    let parts = input.split("remember")[1].trim().split("is");
+    if(parts.length==2){
+      let key = parts[0].trim();
+      let val = parts[1].trim();
+      memory[key] = val;
+      saveMemory();
+      return `Okay Sir, I will remember that ${key} is ${val}.`;
+    }
+  }
+
+  if(input.startsWith("forget")){
+    let key = input.split("forget")[1].trim();
+    if(memory[key]){
+      delete memory[key]; saveMemory();
+      return `Okay Sir, I forgot ${key}.`;
+    } else return "I don't have that in memory, Sir.";
+  }
+
+  // Auto memory reply
+  for(let key in memory){
+    if(input.includes(key.toLowerCase())){
+      return memory[key];
+    }
+  }
+
+  // Predefined knowledge
+  const knowledgeBase = {
+    "hello": "Hello Sudarsh Sir! Jarvis at your service.",
+    "hi": "Hello Sudarsh Sir! Jarvis at your service.",
+    "time": () => "Sir, the current time is " + new Date().toLocaleTimeString(),
+    "eknath": "Eknath Sir is a legend! Jarvis always remembers him.",
+    "kaise ho": "Main bilkul theek hoon, Sir. Aap kaise hai?",
+    "tumhara naam": "Main Jarvis hoon, aapka AI assistant."
+  };
+
+  for(let key in knowledgeBase){
+    if(input.includes(key)){
+      let val = knowledgeBase[key];
+      return (typeof val==="function") ? val() : val;
+    }
+  }
+
+  return "Sorry Sir, main ye cheez nahi samajh paaya.";
+}
+
+// Speak
+function speak(text){
+  document.getElementById("output").innerText = text;
+  let utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "hi-IN";
+  utterance.rate = 1;
+  utterance.pitch = 1.2;
+  speechSynthesis.speak(utterance);
+}
+
+// Send button
+document.getElementById("sendBtn").addEventListener("click", function(){
+  let input = document.getElementById("userInput").value;
+  if(input.trim()=="") return;
+  let reply = jarvisReply(input);
+  speak(reply);
+  document.getElementById("userInput").value = "";
+});
+
+// Enter key
+document.getElementById("userInput").addEventListener("keypress", function(e){
+  if(e.key==="Enter") document.getElementById("sendBtn").click();
+});
+
+// Mic button
+document.getElementById("micBtn").addEventListener("click", function(){
+  if(!('webkitSpeechRecognition' in window)){
+    alert("Browser does not support voice recognition");
+    return;
+  }
+  let recognition = new webkitSpeechRecognition();
+  recognition.lang = "hi-IN";
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.start();
+
+  recognition.onresult = function(event){
+    let speechResult = event.results[0][0].transcript;
+    document.getElementById("userInput").value = speechResult;
+    document.getElementById("sendBtn").click();
+  }
+
+  recognition.onerror = function(event){
+    console.log(event.error);
+  }
+});
+</script>
+</body>
+</html>
